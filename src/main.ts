@@ -6,6 +6,7 @@ import { PreloadScene } from './game/scenes/PreloadScene';
 import { MenuBackdropScene } from './game/scenes/MenuBackdropScene';
 import { GameScene } from './game/scenes/GameScene';
 import { SaveSystem } from './game/systems/SaveSystem';
+import { STARTING_SKINS } from './game/data/gunSkins';
 import { AudioManager } from './game/managers/AudioManager';
 import { InputManager } from './game/managers/InputManager';
 import { gameBridge, type SessionConfig } from './game/managers/GameBridge';
@@ -25,7 +26,7 @@ export interface GameApp {
 
 declare global {
   interface Window {
-    __DARK_WAR__?: GameApp & { getScene: () => GameScene | null };
+    __DARK_WAR__?: GameApp & { getScene?: () => GameScene | null };
   }
 }
 
@@ -63,7 +64,11 @@ const state: AppState = {
   lastGameOver: null,
 };
 
-const scaleMode = settings.scaling === 'fill' ? Phaser.Scale.RESIZE : Phaser.Scale.FIT;
+const scaleMode = settings.scaling === 'fill' ? Phaser.Scale.RESIZE : settings.scaling === 'crisp' ? Phaser.Scale.NONE : Phaser.Scale.FIT;
+const crispZoom = () => {
+  const fit = Math.min(window.innerWidth / GAME_WIDTH, window.innerHeight / GAME_HEIGHT);
+  return fit >= 1 ? Math.max(1, Math.floor(fit)) : Math.max(0.5, fit);
+};
 const phaser = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-root',
@@ -76,6 +81,7 @@ const phaser = new Phaser.Game({
   scale: {
     mode: scaleMode,
     autoCenter: Phaser.Scale.CENTER_BOTH,
+    zoom: settings.scaling === 'crisp' ? crispZoom() : 1,
   },
   physics: {
     default: 'arcade',
@@ -89,10 +95,12 @@ const phaser = new Phaser.Game({
 
 function startGameScene(stageNumber: number): void {
   const s = save.get();
+  const selectedSkin = s.gunSkins.selected[s.selectedWeapon] ?? STARTING_SKINS[s.selectedWeapon];
   const session: SessionConfig = {
     stageNumber,
     difficulty: s.selectedDifficulty,
     weapon: s.selectedWeapon,
+    gunSkin: selectedSkin,
     appearance: { ...s.appearance },
     settings: { ...s.settings },
   };
@@ -108,10 +116,12 @@ function startGameScene(stageNumber: number): void {
 
 function pauseGame(): void {
   if (phaser.scene.isActive(SCENE_KEYS.GAME)) phaser.scene.pause(SCENE_KEYS.GAME);
+  audio.suspend();
 }
 
 function resumeGame(): void {
   if (phaser.scene.isPaused(SCENE_KEYS.GAME)) phaser.scene.resume(SCENE_KEYS.GAME);
+  audio.resume();
 }
 
 function stopGameScene(): void {
@@ -141,16 +151,31 @@ const ctx: UIContext = {
   applySettings: () => {
     const s = save.get().settings;
     touch.applySettings(s);
-    const mode = s.scaling === 'fill' ? Phaser.Scale.RESIZE : Phaser.Scale.FIT;
-    if (phaser.scale.scaleMode !== mode) {
-      phaser.scale.scaleMode = mode;
-      phaser.scale.refresh();
-    }
+    const mode = s.scaling === 'fill' ? Phaser.Scale.RESIZE : s.scaling === 'crisp' ? Phaser.Scale.NONE : Phaser.Scale.FIT;
+    if (phaser.scale.scaleMode !== mode) phaser.scale.scaleMode = mode;
+    phaser.scale.setZoom(s.scaling === 'crisp' ? crispZoom() : 1);
   },
 };
 
 const ui = new UIManager(uiRoot, ctx, hud, touch, { startGameScene, pauseGame, resumeGame, stopGameScene });
 ui.go('mainMenu');
+window.addEventListener('resize', () => {
+  if (save.get().settings.scaling === 'crisp') phaser.scale.setZoom(crispZoom());
+});
+let autoPausedForVisibility = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (state.screen === 'game') {
+      autoPausedForVisibility = true;
+      ui.go('pause');
+      ui.toast('พักเกมอัตโนมัติ — กลับมาแล้วกดเล่นต่อเพื่อดำเนินภารกิจ');
+    }
+  } else if (autoPausedForVisibility) {
+    // Deliberately remain paused until the player confirms Resume in the pause menu.
+    autoPausedForVisibility = false;
+    ui.toast('เกมยังหยุดอยู่ กดเล่นต่อเพื่อกลับเข้าสู่ภารกิจ');
+  }
+});
 
 phaser.events.once(Phaser.Core.Events.READY, () => {
   const canvas = phaser.canvas;
@@ -169,14 +194,11 @@ const unlockAudio = () => {
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 
-window.__DARK_WAR__ = {
-  phaser,
-  save,
-  audio,
-  input,
-  ui,
-  getScene: () => {
+const gameApp: GameApp & { getScene?: () => GameScene | null } = { phaser, save, audio, input, ui };
+if (import.meta.env.DEV || import.meta.env.VITE_QA_TOOLS === 'true') {
+  gameApp.getScene = () => {
     const s = phaser.scene.getScene(SCENE_KEYS.GAME);
     return s && (phaser.scene.isActive(SCENE_KEYS.GAME) || phaser.scene.isPaused(SCENE_KEYS.GAME)) ? (s as GameScene) : null;
-  },
-};
+  };
+}
+if (import.meta.env.DEV || import.meta.env.VITE_QA_TOOLS === 'true') window.__DARK_WAR__ = gameApp;

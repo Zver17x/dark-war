@@ -81,6 +81,14 @@ export class AudioManager {
     }
   }
 
+  suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend().catch(() => {});
+  }
+
+  resume(): void {
+    this.unlock();
+  }
+
   private createNoiseBuffer(): AudioBuffer | null {
     if (!this.ctx) return null;
     const len = Math.floor(this.ctx.sampleRate * 0.5);

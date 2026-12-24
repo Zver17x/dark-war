@@ -100,7 +100,7 @@ export class EnemyAISystem {
         if (enemy.specialCooldown <= 0 && def.specialCooldown > 0 && Math.abs(dx) < 360) {
           this.triggerSpecial(enemy, ctx, dir);
         }
-        if (enemy.stateTimer <= 0) enemy.setState('reposition', 1.1);
+        if (enemy.stateTimer <= 0) this.beginReposition(enemy, dx);
         break;
       }
       case 'attack': {
@@ -125,7 +125,7 @@ export class EnemyAISystem {
         }
         // Reposition occasionally to avoid static turrets
         if (enemy.stateTimer <= 0 && Math.random() < 0.45) {
-          enemy.setState('reposition', 0.8 + Math.random() * 0.5);
+          this.beginReposition(enemy, dx);
           break;
         }
         if (enemy.fireCooldown <= 0) {
@@ -136,7 +136,7 @@ export class EnemyAISystem {
         break;
       }
       case 'reposition': {
-        const targetDir: 1 | -1 = Math.random() < def.aggression ? (dx >= 0 ? 1 : -1) : (dx >= 0 ? -1 : 1);
+        const targetDir = enemy.repositionDir;
         enemy.setFacing(targetDir);
         if (enemy.stateTimer <= 0 || enemy.x < enemy.patrolMin - 120 || enemy.x > enemy.patrolMax + 120) {
           enemy.setState(canSee ? 'attack' : 'patrol', 1.2);
@@ -165,6 +165,12 @@ export class EnemyAISystem {
         break;
       }
     }
+  }
+
+  private beginReposition(enemy: Enemy, dx: number): void {
+    const towardPlayer: 1 | -1 = dx >= 0 ? 1 : -1;
+    enemy.repositionDir = Math.random() < enemy.def.aggression ? towardPlayer : (towardPlayer === 1 ? -1 : 1);
+    enemy.setState('reposition', 0.8 + Math.random() * 0.5);
   }
 
   private firePrimary(enemy: Enemy, ctx: AIContext, dx: number, dy: number): void {

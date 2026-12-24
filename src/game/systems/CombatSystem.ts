@@ -37,6 +37,7 @@ export class CombatSystem {
   private getEnemies: () => Enemy[];
   private player: Player | null = null;
   private solidGroups: SolidGroup[] = [];
+  private colliders: Phaser.Physics.Arcade.Collider[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -58,10 +59,10 @@ export class CombatSystem {
     this.player = player;
     this.solidGroups = world.solidGroups;
     for (const solids of world.solidGroups) {
-      this.scene.physics.add.collider(this.playerShots, solids, (a) => this.destroyShot(this.asShot(a), true));
-      this.scene.physics.add.collider(this.enemyShots, solids, (a) => this.destroyShot(this.asShot(a), true));
+      this.colliders.push(this.scene.physics.add.collider(this.playerShots, solids, (a) => this.destroyShot(this.asShot(a), true)));
+      this.colliders.push(this.scene.physics.add.collider(this.enemyShots, solids, (a) => this.destroyShot(this.asShot(a), true)));
     }
-    this.scene.physics.add.overlap(this.playerShots, world.targets, (a, b) => {
+    this.colliders.push(this.scene.physics.add.overlap(this.playerShots, world.targets, (a, b) => {
       const shot = this.asShot(a);
       const target = b as Phaser.GameObjects.GameObject;
       const info = this.getInfo(shot);
@@ -69,8 +70,8 @@ export class CombatSystem {
       this.callbacks.onTargetHit(target, info.damage, shot.x, shot.y);
       this.effects.impact(shot.x, shot.y, 0xffc078);
       this.destroyShot(shot, false);
-    });
-    this.scene.physics.add.overlap(this.enemyShots, player.sprite, (a) => {
+    }));
+    this.colliders.push(this.scene.physics.add.overlap(this.enemyShots, player.sprite, (a) => {
       const shot = this.asShot(a);
       const info = this.getInfo(shot);
       if (!info) return;
@@ -79,17 +80,17 @@ export class CombatSystem {
         this.effects.impact(shot.x, shot.y, 0xd94b3d);
         this.destroyShot(shot, false);
       }
-    });
+    }));
   }
 
   attachEnemyOverlap(enemies: Phaser.Physics.Arcade.Group): void {
-    this.scene.physics.add.overlap(this.playerShots, enemies, (a, b) => {
+    this.colliders.push(this.scene.physics.add.overlap(this.playerShots, enemies, (a, b) => {
       const shot = this.asShot(a);
       const info = this.getInfo(shot);
       const enemy = (b as Phaser.Physics.Arcade.Sprite).getData('enemy') as Enemy | undefined;
       if (!info || !enemy || enemy.isDead || info.hitIds.includes(enemy.id)) return;
       this.processEnemyHit(shot, info, enemy);
-    });
+    }));
   }
 
   private processEnemyHit(shot: Phaser.Physics.Arcade.Image, info: ShotInfo, enemy: Enemy): void {
@@ -307,6 +308,8 @@ export class CombatSystem {
   }
 
   clear(): void {
+    for (const collider of this.colliders) this.scene.physics.world.removeCollider(collider);
+    this.colliders = [];
     // Phaser destroys physics groups on scene shutdown; guard against clearing a stale group.
     if (this.playerShots?.children) this.playerShots.clear(true, true);
     if (this.enemyShots?.children) this.enemyShots.clear(true, true);

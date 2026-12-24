@@ -7,6 +7,7 @@ export interface SessionConfig {
   stageNumber: number;
   difficulty: DifficultyId;
   weapon: WeaponId;
+  gunSkin: string;
   appearance: AppearanceConfig;
   settings: SettingsData;
 }

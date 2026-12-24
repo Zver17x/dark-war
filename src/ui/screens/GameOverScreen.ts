@@ -17,7 +17,7 @@ export function createGameOverScreen(ctx: UIContext): ScreenView {
   `;
   const stack = el('div', 'menu-stack');
   const retry = button('ลองด่านใหม่อีกครั้ง', 'btn primary');
-  retry.onclick = () => { ctx.audio.play('uiConfirm'); ctx.startStage(ctx.state.pendingStage); };
+  retry.onclick = () => { ctx.audio.play('uiConfirm'); ctx.go('weapon'); };
   const main = button('กลับเมนูหลัก', 'btn');
   main.onclick = () => { ctx.audio.play('ui'); ctx.go('mainMenu'); };
   stack.append(retry, main);

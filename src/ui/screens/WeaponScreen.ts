@@ -1,6 +1,7 @@
 import { STAGES } from '../../game/data/stages';
 import { DIFFICULTIES } from '../../game/data/difficulties';
 import { WEAPONS, WEAPON_ORDER } from '../../game/data/weapons';
+import { STARTING_SKINS, skinForWeapon } from '../../game/data/gunSkins';
 import { drawWeapon } from '../../game/assets/PixelArt';
 import type { WeaponId } from '../../game/types';
 import { button, el, type ScreenView, type UIContext } from '../UIContext';
@@ -58,7 +59,8 @@ export function createWeaponScreen(ctx: UIContext): ScreenView {
     icon.style.border = '1px solid var(--line)';
     const ic = icon.getContext('2d')!;
     ic.imageSmoothingEnabled = false;
-    drawWeapon(ic, id, 3);
+    const skinId = ctx.save.get().gunSkins.selected[id] ?? STARTING_SKINS[id];
+    drawWeapon(ic, id, 3, skinForWeapon(skinId, id));
 
     card.innerHTML = `
       <div class="row between" style="margin-bottom:8px">
@@ -96,13 +98,15 @@ export function createWeaponScreen(ctx: UIContext): ScreenView {
   actions.style.marginTop = '14px';
   const back = button('← ปรับแต่งตัวละคร', 'btn small');
   back.onclick = () => { ctx.audio.play('ui'); ctx.go('customize'); };
+  const skins = button('เลือกสกินอาวุธ', 'btn small');
+  skins.onclick = () => { ctx.audio.play('ui'); ctx.go('gunSkins'); };
   const confirm = button(`ยืนยันและออกปฏิบัติการ ด่าน ${stageNum}`, 'btn primary');
   confirm.onclick = () => {
     ctx.audio.play('uiConfirm');
     ctx.save.save({ selectedWeapon: selected });
-    ctx.startStage(stageNum);
+    ctx.go('briefing');
   };
-  actions.append(back, confirm);
+  actions.append(back, skins, confirm);
   panel.appendChild(actions);
   root.appendChild(panel);
   return { el: root };

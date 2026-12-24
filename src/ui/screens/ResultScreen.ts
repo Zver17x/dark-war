@@ -43,7 +43,7 @@ export function createResultScreen(ctx: UIContext): ScreenView {
     actions.appendChild(next);
   }
   const replay = button('เล่นด่านซ้ำ', 'btn');
-  replay.onclick = () => { ctx.audio.play('uiConfirm'); ctx.startStage(r.stageNumber); };
+  replay.onclick = () => { ctx.audio.play('uiConfirm'); ctx.state.pendingStage = r.stageNumber; ctx.go('weapon'); };
   const main = button('กลับเมนูหลัก', 'btn');
   main.onclick = () => { ctx.audio.play('ui'); ctx.go('mainMenu'); };
   actions.append(replay, main);

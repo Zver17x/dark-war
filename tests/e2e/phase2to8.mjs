@@ -47,12 +47,28 @@ try {
   await page.waitForTimeout(120);
   assert(await page.evaluate(() => JSON.parse(localStorage.getItem('dark_war_pixel_assault_save')).selectedWeapon === 'cannon'), 'Weapon saved');
   await clickBtn('ยืนยันและออกปฏิบัติการ');
+  assert((await page.textContent('.screen.active .panel-title')).includes('ชานเมืองร้าง'), 'Mission briefing shown before deployment');
+  assert(await page.locator('#briefing-scene').count() === 1, 'Briefing includes a generated stage preview');
+  await clickBtn('เริ่มภารกิจ');
   await page.waitForTimeout(700);
 
   const state0 = await page.evaluate(() => window.__DARK_WAR__.getScene()?.getDebugState());
   if (!state0) console.log('DIAGNOSTIC ERRORS:', errors, 'SCENES:', await page.evaluate(() => window.__DARK_WAR__.phaser.scene.getScenes(true).map(s => s.scene.key)));
   assert(state0 && state0.stage === 1, `GameScene running stage 1: ${JSON.stringify(state0)}`);
   assert(await page.locator('#hud.active').count() === 1, 'HUD active');
+  assert((await page.textContent('#hud-marker')).includes('▶'), 'Objective marker points toward the next hostile/objective');
+  const appearanceApplied = await page.evaluate(() => {
+    const app = window.__DARK_WAR__;
+    const scene = app.getScene();
+    const color = app.save.get().appearance.uniform.match(/[0-9a-f]{2}/gi).map((v) => parseInt(v, 16));
+    const canvas = scene.textures.get('player_idle_0').getSourceImage();
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === color[0] && pixels[i + 1] === color[1] && pixels[i + 2] === color[2] && pixels[i + 3] > 0) return true;
+    }
+    return false;
+  });
+  assert(appearanceApplied, 'Selected uniform color is present in the actual gameplay player texture');
 
   // Movement
   await page.keyboard.down('KeyD');

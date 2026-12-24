@@ -2,6 +2,21 @@ export type DifficultyId = 'easy' | 'normal' | 'hard';
 
 export type WeaponId = 'standard' | 'spread' | 'cannon' | 'rapid' | 'precision';
 
+export type SkinRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type SkinPattern = 'camo' | 'digital' | 'stripes' | 'metal' | 'carbon' | 'glow' | 'hazard' | 'event';
+
+export interface GunSkinRecord {
+  owned: string[];
+  selected: Partial<Record<WeaponId, string>>;
+  lastRandom: Partial<Record<WeaponId, string>>;
+  autoRandom: boolean;
+}
+
+export interface AchievementRecord {
+  unlockedAt: string | null;
+  progress: number;
+}
+
 export type EnemyKind =
   | 'basic'
   | 'fast'
@@ -18,6 +33,10 @@ export type ScreenId =
   | 'difficulty'
   | 'customize'
   | 'weapon'
+  | 'gunSkins'
+  | 'achievements'
+  | 'tutorial'
+  | 'briefing'
   | 'settings'
   | 'game'
   | 'pause'
@@ -77,6 +96,9 @@ export interface SaveData {
   settings: SettingsData;
   stages: Record<number, StageRecord>;
   totalCampaignScore: number;
+  gunSkins: GunSkinRecord;
+  tutorialCompleted: boolean;
+  achievements: Record<string, AchievementRecord>;
 }
 
 export interface StageObjective {
@@ -102,6 +124,7 @@ export interface HudState {
   dodgeReady: boolean;
   objectiveText: string;
   objectiveProgress: string;
+  objectiveMarker: { label: string; direction: 'left' | 'right' | 'here'; distance: number; completed: boolean } | null;
   timeUsed: number;
   boss: { name: string; hp: number; maxHp: number; phase: number } | null;
 }

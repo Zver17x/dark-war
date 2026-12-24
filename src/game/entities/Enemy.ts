@@ -24,6 +24,7 @@ export class Enemy {
   state: AIState = 'patrol';
   stateTimer = 0;
   facing: 1 | -1 = -1;
+  repositionDir: 1 | -1 = -1;
   patrolMin: number;
   patrolMax: number;
   triggerX: number | null;

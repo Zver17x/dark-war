@@ -9,6 +9,7 @@ import { STAGES } from '../../src/game/data/stages';
 import { WEAPONS, WEAPON_ORDER } from '../../src/game/data/weapons';
 import { DIFFICULTIES } from '../../src/game/data/difficulties';
 import { ENEMIES } from '../../src/game/data/enemies';
+import { ALL_GUN_SKINS, GUN_SKINS } from '../../src/game/data/gunSkins';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -28,6 +29,68 @@ describe('SaveSystem', () => {
     expect(s.get().unlockedStage).toBe(1);
     expect(s.get().selectedDifficulty).toBe('normal');
     expect(s.get().settings.keyBindings.jump).toBe('Space');
+  });
+
+  it('defines 10 distinct cosmetic skins for every weapon and starts with one owned per weapon', () => {
+    expect(ALL_GUN_SKINS).toHaveLength(50);
+    for (const skins of Object.values(GUN_SKINS)) expect(skins).toHaveLength(10);
+    const save = new SaveSystem(memoryStorage());
+    expect(save.get().gunSkins.owned).toHaveLength(5);
+    expect(save.get().version).toBe(2);
+  });
+
+  it('migrates v1 progress and unlocks deterministic stage rewards without resetting progress', () => {
+    const storage = memoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      version: 1, unlockedStage: 2, selectedWeapon: 'rapid', selectedDifficulty: 'normal',
+      stages: { 1: { completed: true, bestScore: 2300, bestStars: 3, bestTime: 70 } },
+    }));
+    const save = new SaveSystem(storage);
+    expect(save.get().version).toBe(2);
+    expect(save.get().stages[1].bestScore).toBe(2300);
+    expect(save.get().gunSkins.owned).toContain('rapid_1');
+    expect(save.get().gunSkins.owned).not.toContain('rapid_5');
+  });
+
+  it('randomizes only owned skins, avoids the last result when possible, and persists selection', () => {
+    const storage = memoryStorage();
+    const save = new SaveSystem(storage);
+    save.unlockGunSkins(['standard_1']);
+    const first = save.randomGunSkin('standard');
+    const second = save.randomGunSkin('standard');
+    expect(['standard_0', 'standard_1']).toContain(first);
+    expect(['standard_0', 'standard_1']).toContain(second);
+    expect(second).not.toBe(first);
+    save.selectGunSkin('standard', second);
+    save.save({ gunSkins: { ...save.get().gunSkins, autoRandom: true } });
+    const reloaded = new SaveSystem(storage).get().gunSkins;
+    expect(reloaded.selected.standard).toBe(second);
+    expect(reloaded.autoRandom).toBe(true);
+    expect(save.selectGunSkin('rapid', second).gunSkins.selected.rapid).toBeUndefined();
+  });
+
+  it('unlocks cosmetic skins and achievements from explicit campaign milestones', () => {
+    const save = new SaveSystem(memoryStorage());
+    save.recordStageResult({ stageNumber: 1, score: 2400, stars: 3, timeUsed: 70, remainingLives: 3, weapon: 'standard' });
+    expect(save.get().gunSkins.owned).toContain('standard_1');
+    expect(save.get().achievements.first_mission.unlockedAt).not.toBeNull();
+    expect(save.get().achievements.survivor.unlockedAt).not.toBeNull();
+    expect(save.get().achievements.sharpshooter.unlockedAt).not.toBeNull();
+    expect(save.get().achievements.weapon_standard.unlockedAt).not.toBeNull();
+    save.save({ selectedDifficulty: 'hard' });
+    save.recordStageResult({ stageNumber: 2, score: 2600, stars: 2, timeUsed: 90, remainingLives: 2, weapon: 'cannon' });
+    expect(save.get().gunSkins.owned).toContain('standard_6');
+    expect(save.get().gunSkins.owned).toContain('standard_7');
+    expect(save.get().achievements.boss_hunter.unlockedAt).not.toBeNull();
+  });
+
+  it('previews imported saves without overwriting until import is explicitly called', () => {
+    const save = new SaveSystem(memoryStorage());
+    const foreign = JSON.stringify({ ...save.get(), unlockedStage: 4, totalCampaignScore: 9000 });
+    expect(save.previewImport(foreign).unlockedStage).toBe(4);
+    expect(save.get().unlockedStage).toBe(1);
+    expect(save.importJson(foreign).totalCampaignScore).toBe(9000);
+    expect(() => save.previewImport('{broken')).toThrow();
   });
 
   it('persists progress, high score, stars, appearance and settings', () => {

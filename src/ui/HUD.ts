@@ -8,6 +8,7 @@ export class HUD {
   private lives: HTMLElement;
   private stageName: HTMLElement;
   private objective: HTMLElement;
+  private objectiveMarker: HTMLElement;
   private score: HTMLElement;
   private time: HTMLElement;
   private weapon: HTMLElement;
@@ -36,6 +37,7 @@ export class HUD {
         <div class="hud-box hud-center">
           <div class="hud-label" id="hud-stage">ด่าน 01</div>
           <div class="hud-objective" id="hud-objective"></div>
+          <div class="hud-label" id="hud-marker"></div>
         </div>
         <div class="hud-box hud-right">
           <div class="hud-label">คะแนน <span id="hud-time">00:00</span></div>
@@ -62,6 +64,7 @@ export class HUD {
     this.lives = q('hud-lives');
     this.stageName = q('hud-stage');
     this.objective = q('hud-objective');
+    this.objectiveMarker = q('hud-marker');
     this.score = q('hud-score');
     this.time = q('hud-time');
     this.weapon = q('hud-weapon');
@@ -92,6 +95,13 @@ export class HUD {
     this.lives.textContent = `${'♥ '.repeat(s.lives).trim() || 'ไม่มีชีวิตเหลือ'} (${s.lives}/3)`;
     this.stageName.textContent = `ด่าน ${String(s.stageNumber).padStart(2, '0')} // ${s.stageName}`;
     this.objective.textContent = `${s.objectiveText}  |  ${s.objectiveProgress}`;
+    if (s.objectiveMarker) {
+      const arrow = s.objectiveMarker.direction === 'left' ? '◀' : s.objectiveMarker.direction === 'right' ? '▶' : '◆';
+      this.objectiveMarker.textContent = s.objectiveMarker.completed
+        ? `✓ ${s.objectiveMarker.label}`
+        : `${arrow} ${s.objectiveMarker.label} · ${Math.round(s.objectiveMarker.distance)} ม.`;
+      this.objectiveMarker.style.color = s.objectiveMarker.completed ? 'var(--olive-bright)' : 'var(--amber)';
+    } else this.objectiveMarker.textContent = '';
     this.score.textContent = s.score.toLocaleString();
     this.time.textContent = formatTime(s.timeUsed);
     this.weapon.textContent = s.weaponName;

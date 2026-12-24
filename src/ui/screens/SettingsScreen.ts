@@ -168,6 +168,52 @@ export function createSettingsScreen(ctx: UIContext): ScreenView {
     ctx.refresh();
     ctx.toast('รีเซ็ตตั้งค่าเป็นค่าเริ่มต้นแล้ว');
   };
+  const exportSave = button('ส่งออกเซฟ', 'btn small');
+  exportSave.onclick = () => {
+    ctx.audio.play('uiConfirm');
+    const blob = new Blob([ctx.save.exportJson()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'dark-war-save.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    ctx.toast('ส่งออกไฟล์เซฟแล้ว');
+  };
+  const importSave = button('นำเข้าเซฟ', 'btn small');
+  const fileInput = el('input');
+  fileInput.type = 'file'; fileInput.accept = 'application/json,.json'; fileInput.hidden = true;
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const preview = ctx.save.previewImport(text);
+      ctx.modal({
+        title: 'ยืนยันนำเข้าเซฟ',
+        message: `ไฟล์นี้มีด่านปลดล็อก ${preview.unlockedStage}/5, คะแนน ${preview.totalCampaignScore.toLocaleString()} และสกิน ${preview.gunSkins.owned.length} แบบ ต้องการแทนที่ข้อมูลปัจจุบันหรือไม่?`,
+        confirmLabel: 'นำเข้าและเขียนทับ',
+        danger: true,
+        onConfirm: () => {
+          try {
+            ctx.save.importJson(text);
+            ctx.audio.setSettings(ctx.save.get().settings);
+            ctx.input.setBindings(ctx.save.get().settings.keyBindings);
+            ctx.applySettings();
+            ctx.toast('นำเข้าไฟล์เซฟเรียบร้อยแล้ว');
+            ctx.refresh();
+          } catch (error) {
+            ctx.toast(error instanceof Error ? error.message : 'ไฟล์เซฟไม่ถูกต้อง');
+          }
+        },
+      });
+    } catch (error) {
+      ctx.toast(error instanceof Error ? error.message : 'อ่านไฟล์เซฟไม่สำเร็จ');
+    } finally {
+      fileInput.value = '';
+    }
+  };
+  importSave.onclick = () => { ctx.audio.play('ui'); fileInput.click(); };
   const resetSave = button('ลบข้อมูลเซฟ', 'btn small danger');
   resetSave.onclick = () => {
     ctx.modal({
@@ -187,8 +233,9 @@ export function createSettingsScreen(ctx: UIContext): ScreenView {
     });
   };
   const right = el('div', 'row');
-  right.append(resetSettings, resetSave);
+  right.append(resetSettings, exportSave, importSave, resetSave);
   actions.append(back, right);
+  panel.appendChild(fileInput);
   panel.appendChild(actions);
   root.appendChild(panel);
   return { el: root, dispose: () => window.removeEventListener('keydown', onKey, true) };

@@ -19,6 +19,8 @@ export interface PickupEntity {
   type: PickupDef['type'];
   id: string;
   taken: boolean;
+  baseY: number;
+  bobPhase: number;
 }
 
 export interface TargetEntity {
@@ -111,7 +113,7 @@ export class StageSystem {
       sprite.setDepth(9);
       (sprite.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
       sprite.setData('pickup', true);
-      this.pickups.push({ sprite, type: p.type, id: `s${stage.number}_p${i}`, taken: false });
+      this.pickups.push({ sprite, type: p.type, id: `s${stage.number}_p${i}`, taken: false, baseY: p.y, bobPhase: i * 1.7 });
     });
 
     // Exit gate
@@ -204,11 +206,11 @@ export class StageSystem {
       }
     }
 
-    // Animate pickups
-    const t = this.scene.time.now * 0.004;
+    // Deterministic bob around each pickup's authored position; never accumulate positional drift.
+    const t = this.scene.time.now * 0.003;
     for (const p of this.pickups) {
       if (p.taken) continue;
-      p.sprite.y += Math.sin(t + p.sprite.x) * 0.12;
+      p.sprite.setY(p.baseY + Math.sin(t + p.bobPhase) * 5);
     }
 
     // Exit gate indicator

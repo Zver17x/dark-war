@@ -43,6 +43,15 @@ export function createMainMenuScreen(ctx: UIContext): ScreenView {
   const custom = button('ปรับแต่งตัวละคร', 'btn');
   custom.onclick = () => { ctx.audio.play('ui'); ctx.go('customize'); };
 
+  const gunSkins = button('คลังสกินอาวุธ', 'btn');
+  gunSkins.onclick = () => { ctx.audio.play('ui'); ctx.go('gunSkins'); };
+
+  const tutorial = button(save.tutorialCompleted ? 'คู่มือฝึกปฏิบัติ (ทบทวน)' : 'เริ่มคู่มือฝึกปฏิบัติ', 'btn');
+  tutorial.onclick = () => { ctx.audio.play('ui'); ctx.go('tutorial'); };
+
+  const achievements = button('เกียรติยศ', 'btn');
+  achievements.onclick = () => { ctx.audio.play('ui'); ctx.go('achievements'); };
+
   const settings = button('ตั้งค่า', 'btn');
   settings.onclick = () => { ctx.audio.play('ui'); ctx.go('settings'); };
 
@@ -61,7 +70,7 @@ export function createMainMenuScreen(ctx: UIContext): ScreenView {
     });
   };
 
-  stack.append(newCampaign, cont, stages, custom, settings, exit);
+  stack.append(newCampaign, cont, stages, custom, gunSkins, achievements, tutorial, settings, exit);
   root.appendChild(stack);
   return { el: root };
 }

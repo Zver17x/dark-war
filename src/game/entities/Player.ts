@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { createAnimationManager, generatePlayerTextures } from '../assets/PixelArtFactory';
+import { createAnimationManager, generateGunSkinTextures, generatePlayerTextures } from '../assets/PixelArtFactory';
 import type { AnimState } from '../assets/PixelArt';
 import type { AppearanceConfig } from '../types';
 import type { InputSnapshot } from '../managers/InputManager';
+import { gunTextureKey } from '../data/gunSkins';
 
 export const PLAYER_MAX_HP = 100;
 const MOVE_SPEED = 235;
@@ -32,9 +33,13 @@ export class Player {
   private dead = false;
   private appearance: AppearanceConfig;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, weaponId: string, appearance: AppearanceConfig) {
+  constructor(scene: Phaser.Scene, x: number, y: number, appearance: AppearanceConfig, gunSkinId: string) {
     this.scene = scene;
     this.appearance = appearance;
+    // Load only the selected weapon skin into Phaser's runtime texture cache.
+    generateGunSkinTextures(scene, gunSkinId);
+    // Rebuild textures and their animation frame references from the selected loadout before spawning.
+    this.refreshAppearanceTextures();
     this.sprite = scene.physics.add.sprite(x, y, 'player_idle_0');
     this.sprite.setOrigin(0.5, 1);
     this.sprite.setDepth(20);
@@ -42,7 +47,7 @@ export class Player {
     this.sprite.body!.setSize(14, 32);
     this.sprite.body!.setOffset(11, 4);
 
-    this.gun = scene.add.image(x + 8, y - 22, `gun_${weaponId}`);
+    this.gun = scene.add.image(x + 8, y - 22, gunTextureKey(gunSkinId));
     this.gun.setOrigin(0.12, 0.5);
     this.gun.setDepth(21);
 
@@ -56,9 +61,12 @@ export class Player {
     this.gun.setTexture(`gun_${weaponId}`);
   }
 
-  setAppearance(appearance: AppearanceConfig): void {
-    this.appearance = appearance;
-    generatePlayerTextures(this.scene, appearance, true);
+  setGunSkin(skinId: string): void {
+    this.gun.setTexture(gunTextureKey(skinId));
+  }
+
+  private refreshAppearanceTextures(): void {
+    generatePlayerTextures(this.scene, this.appearance, true);
     createAnimationManager(this.scene, 'player', {
       idle: ['player_idle_0', 'player_idle_1'],
       run: Array.from({ length: 6 }, (_, i) => `player_run_${i}`),
@@ -71,6 +79,11 @@ export class Player {
       hurt: ['player_hurt_0'],
       death: ['player_death_0', 'player_death_1', 'player_death_2'],
     });
+  }
+
+  setAppearance(appearance: AppearanceConfig): void {
+    this.appearance = appearance;
+    this.refreshAppearanceTextures();
     this.sprite.setTexture('player_idle_0');
   }
 
@@ -203,14 +216,17 @@ export class Player {
 
     const onGround = this.body.blocked.down || this.body.touching.down;
     const shoulder = this.shoulder;
-    if (input.hasPointerAim) {
-      this.aimAngle = Math.atan2(aimWorldY - shoulder.y, aimWorldX - shoulder.x);
-    } else if (input.touchAimActive) {
+    if (input.touchAimActive) {
       this.aimAngle = Math.atan2(input.touchAimY, input.touchAimX);
+    } else if (Math.abs(input.moveY) > 0.15) {
+      // W/S (and vertical joystick movement when not aiming) select vertical fire direction.
+      this.aimAngle = input.moveY < 0 ? -Math.PI / 2 : Math.PI / 2;
+    } else if (input.hasPointerAim) {
+      this.aimAngle = Math.atan2(aimWorldY - shoulder.y, aimWorldX - shoulder.x);
     } else {
       this.aimAngle = this.facing === 1 ? 0 : Math.PI;
     }
-    this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+    if (Math.abs(Math.cos(this.aimAngle)) > 0.1) this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
 
     if (this.dodgeTimer > 0) {
       this.dodgeTimer -= dt;

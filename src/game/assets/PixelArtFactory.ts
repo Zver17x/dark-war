@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { AppearanceConfig, EnemyKind, WeaponId } from '../types';
 import { STAGES } from '../data/stages';
 import { WEAPON_ORDER } from '../data/weapons';
+import { skinForWeapon } from '../data/gunSkins';
 import {
   drawCharacterFrame,
   drawWeapon,
@@ -171,6 +172,24 @@ function generateWeaponsAndProjectiles(scene: Phaser.Scene): void {
     px(ctx, 7, 4, 2, 6, '#ffba73');
     px(ctx, 7, 11, 2, 2, '#ffba73');
   });
+}
+
+export function generateGunSkinTextures(scene: Phaser.Scene, skinId: string): boolean {
+  const weapon = skinId.split('_')[0] as WeaponId;
+  const def = skinForWeapon(skinId, weapon);
+  if (!def) return false;
+  makeTexture(scene, `gun_skin_${skinId}`, 30, 12, (ctx) => drawWeapon(ctx, weapon, 1, def));
+  const w = weapon === 'cannon' ? 12 : weapon === 'precision' ? 14 : 8;
+  const h = weapon === 'cannon' ? 8 : 4;
+  makeTexture(scene, `proj_skin_${skinId}`, w, h, (ctx) => {
+    px(ctx, 0, Math.floor(h / 2) - 1, w - 2, 2, def.accent);
+    px(ctx, w - 4, 0, 4, h, def.detail);
+    px(ctx, 2, Math.floor(h / 2), Math.max(2, w - 6), 1, def.base);
+    if (def.pattern === 'glow' || def.pattern === 'metal' || def.pattern === 'event') {
+      px(ctx, Math.floor(w / 2), 0, 2, h, def.detail);
+    }
+  });
+  return true;
 }
 
 function generatePickupsAndProps(scene: Phaser.Scene): void {

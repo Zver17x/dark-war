@@ -1,4 +1,5 @@
-import type { AppearanceConfig, EnemyKind, WeaponId } from '../types';
+import type { AppearanceConfig, EnemyKind, SkinPattern, WeaponId } from '../types';
+import type { GunSkinDef } from '../data/gunSkins';
 import { ENEMIES } from '../data/enemies';
 
 export type AnimState =
@@ -334,7 +335,7 @@ function drawHair(
   P(hx + headSize - 1, hy + 1, 1, 2, shade(spec.hair, 0.8));
 }
 
-export function drawWeapon(ctx: CanvasRenderingContext2D, weapon: WeaponId, scale = 1): void {
+export function drawWeapon(ctx: CanvasRenderingContext2D, weapon: WeaponId, scale = 1, skin?: Pick<GunSkinDef, 'base' | 'accent' | 'detail' | 'pattern'>): void {
   px(ctx, 0, 0, 0, 0, 'transparent');
   const s = (v: number) => Math.round(v * scale);
   const P = (x: number, y: number, w: number, h: number, c: string) => px(ctx, s(x), s(y), s(w), s(h), c);
@@ -345,9 +346,11 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, weapon: WeaponId, scal
     rapid: { body: '#2e4442', accent: '#72c7b8', len: 20, height: 5 },
     precision: { body: '#39463a', accent: '#a5c878', len: 26, height: 4 },
   };
-  const c = configs[weapon];
+  const original = configs[weapon];
+  const c = skin ? { ...original, body: skin.base, accent: skin.accent } : original;
+  const detail = skin?.detail ?? shade(c.accent, 1.35);
   const y = Math.round((12 - c.height) / 2);
-  P(1, y + 1, 5, c.height - 1, '#242a27'); // grip
+  P(1, y + 1, 5, c.height - 1, '#242a27'); // grip stays dark for readability
   P(3, y, c.len - 4, c.height, c.body);
   P(3, y, c.len - 4, 1, shade(c.body, 1.5));
   P(c.len - 4, y + 1, 4, Math.max(2, c.height - 2), c.accent);
@@ -356,4 +359,25 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, weapon: WeaponId, scal
   if (weapon === 'rapid') P(8, y - 1, 8, 1, c.accent);
   if (weapon === 'precision') P(10, y - 2, 6, 1, c.accent);
   P(4, y + c.height - 1, 3, 1, c.accent);
+
+  if (!skin) return;
+  // Hand-authored pixel-scale motifs keep collection designs legible at actual gameplay size.
+  switch (skin.pattern as SkinPattern) {
+    case 'camo':
+      P(7, y + 1, 2, 1, detail); P(12, y + 2, 3, 1, detail); P(17, y + 1, 2, 1, detail); break;
+    case 'digital':
+      P(6, y + 1, 2, 1, detail); P(9, y + 2, 2, 1, detail); P(13, y + 1, 2, 1, detail); P(17, y + 2, 2, 1, detail); break;
+    case 'stripes':
+      P(7, y, 1, c.height, detail); P(12, y, 1, c.height, detail); P(17, y, 1, c.height, detail); break;
+    case 'metal':
+      P(7, y, 2, 1, '#fff2be'); P(10, y + c.height - 1, 4, 1, detail); P(c.len - 8, y + 1, 2, Math.max(1, c.height - 2), '#fff2be'); break;
+    case 'carbon':
+      P(6, y + 1, 2, 1, '#a5afb2'); P(9, y + 2, 2, 1, '#384449'); P(12, y + 1, 2, 1, '#a5afb2'); P(15, y + 2, 2, 1, '#384449'); break;
+    case 'glow':
+      P(7, y - 1, Math.max(2, c.len - 12), 1, detail); P(9, y + c.height - 1, 5, 1, detail); break;
+    case 'hazard':
+      P(7, y, 2, 1, '#f4d34f'); P(10, y + 1, 2, 1, '#171a18'); P(13, y, 2, 1, '#f4d34f'); P(16, y + 1, 2, 1, '#171a18'); break;
+    case 'event':
+      P(7, y + 1, 2, 2, detail); P(11, y, 1, c.height, detail); P(15, y + 1, 2, 2, detail); break;
+  }
 }

@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: SettingsData = {
 
 export function createDefaultSave(): SaveData {
   return {
-    version: 1,
+    version: 2,
     unlockedStage: 1,
     selectedDifficulty: 'normal',
     selectedWeapon: 'standard',
@@ -49,5 +49,13 @@ export function createDefaultSave(): SaveData {
     },
     stages: {},
     totalCampaignScore: 0,
+    gunSkins: {
+      owned: ['standard_0', 'spread_0', 'cannon_0', 'rapid_0', 'precision_0'],
+      selected: {},
+      lastRandom: {},
+      autoRandom: false,
+    },
+    tutorialCompleted: false,
+    achievements: {},
   };
 }

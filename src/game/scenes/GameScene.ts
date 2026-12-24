@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, SCENE_KEYS } from '../config/constants';
 import { STAGES } from '../data/stages';
 import { ENEMIES } from '../data/enemies';
-import type { EnemyKind } from '../types';
+import type { EnemyKind, HudState } from '../types';
 import { Enemy, type AIState } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { AudioManager } from '../managers/AudioManager';
@@ -15,6 +15,7 @@ import { LifeSystem } from '../systems/LifeSystem';
 import { ScoreSystem } from '../systems/ScoreSystem';
 import { StageSystem } from '../systems/StageSystem';
 import { WeaponSystem } from '../systems/WeaponSystem';
+import { projectileTextureKey } from '../data/gunSkins';
 
 function pickupLabel(type: 'medkit' | 'energy' | 'score'): string {
   return type === 'medkit' ? 'กระเป๋ายา' : type === 'energy' ? 'เซลล์พลังงาน' : 'คะแนนพิเศษ';
@@ -48,6 +49,8 @@ export class GameScene extends Phaser.Scene {
   private ambientTimer = 0;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private spawnedMinions = 0;
+  private readonly qaToolsEnabled = import.meta.env.DEV || import.meta.env.VITE_QA_TOOLS === 'true';
+  private stageColliders: Phaser.Physics.Arcade.Collider[] = [];
 
   constructor() {
     super(SCENE_KEYS.GAME);
@@ -76,7 +79,31 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private addStageCollider(
+    object1: Phaser.GameObjects.GameObject | Phaser.Physics.Arcade.Group | Phaser.Physics.Arcade.StaticGroup,
+    object2: Phaser.GameObjects.GameObject | Phaser.Physics.Arcade.Group | Phaser.Physics.Arcade.StaticGroup,
+    callback?: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback,
+    processCallback?: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback,
+  ): Phaser.Physics.Arcade.Collider {
+    const collider = this.physics.add.collider(object1, object2, callback, processCallback);
+    this.stageColliders.push(collider);
+    return collider;
+  }
+
+  private addStageOverlap(
+    object1: Phaser.GameObjects.GameObject | Phaser.Physics.Arcade.Group | Phaser.Physics.Arcade.StaticGroup,
+    object2: Phaser.GameObjects.GameObject | Phaser.Physics.Arcade.Group | Phaser.Physics.Arcade.StaticGroup,
+    callback?: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback,
+    processCallback?: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback,
+  ): Phaser.Physics.Arcade.Collider {
+    const collider = this.physics.add.overlap(object1, object2, callback, processCallback);
+    this.stageColliders.push(collider);
+    return collider;
+  }
+
   private cleanup(): void {
+    for (const collider of this.stageColliders) this.physics.world.removeCollider(collider);
+    this.stageColliders = [];
     this.combat?.clear();
     this.player?.destroy();
     for (const e of this.enemies) e.destroy();
@@ -111,7 +138,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnedMinions = 0;
 
     this.stageSystem = new StageSystem(this, stageDef, this.session.difficulty);
-    this.player = new Player(this, stageDef.spawnX, stageDef.groundY - 2, this.session.weapon, this.session.appearance);
+    this.player = new Player(this, stageDef.spawnX, stageDef.groundY - 2, this.session.appearance, this.session.gunSkin);
     this.weaponSystem = new WeaponSystem(this.session.weapon);
 
     this.cameras.main.setBounds(0, 0, stageDef.width, GAME_HEIGHT);
@@ -126,11 +153,11 @@ export class GameScene extends Phaser.Scene {
       onTargetHit: (target, damage, x, y) => this.handleTargetHit(target, damage, x, y),
     }, () => this.enemies);
 
-    this.physics.add.collider(this.player.sprite, this.stageSystem.solids);
-    this.physics.add.collider(this.player.sprite, this.stageSystem.movingGroup);
-    this.physics.add.collider(this.stageSystem.enemiesGroup, this.stageSystem.solids);
-    this.physics.add.collider(this.stageSystem.enemiesGroup, this.stageSystem.movingGroup);
-    this.physics.add.overlap(this.player.sprite, this.stageSystem.enemiesGroup, (_p, enemySprite) => {
+    this.addStageCollider(this.player.sprite, this.stageSystem.solids);
+    this.addStageCollider(this.player.sprite, this.stageSystem.movingGroup);
+    this.addStageCollider(this.stageSystem.enemiesGroup, this.stageSystem.solids);
+    this.addStageCollider(this.stageSystem.enemiesGroup, this.stageSystem.movingGroup);
+    this.addStageOverlap(this.player.sprite, this.stageSystem.enemiesGroup, (_p, enemySprite) => {
       const enemy = (enemySprite as Phaser.Physics.Arcade.Sprite).getData('enemy') as Enemy | undefined;
       if (enemy && !enemy.isDead) this.handlePlayerHit(enemy.def.damage * 0.55 * this.difficulty.enemyDamage, enemy.x, enemy.centerY);
     });
@@ -429,7 +456,7 @@ export class GameScene extends Phaser.Scene {
           damage: s.damage,
           speed: s.speed,
           pierce: s.pierce,
-          texture: s.texture,
+          texture: projectileTextureKey(this.session.gunSkin),
           scale: s.scale,
           isSpecial: s.isSpecial,
           splashRadius: s.splashRadius,
@@ -516,6 +543,41 @@ export class GameScene extends Phaser.Scene {
     } else if (!this.enemies.some((e) => e.isBoss && !e.isDead)) {
       this.bossActive = false;
     }
+    const stage = this.stageSystem.stage;
+    let marker: HudState['objectiveMarker'] = null;
+    let targetX: number | null = null;
+    let targetY = stage.groundY;
+    let markerLabel = '';
+    if (this.stageSystem.objectivesReady) {
+      targetX = stage.exitX;
+      markerLabel = 'ประตูทางออก';
+    } else {
+      const targetObjective = stage.objectives.find((objective) => objective.type === 'destroy' && this.stageSystem.targets.some((target) => !target.destroyed));
+      if (targetObjective) {
+        const target = this.stageSystem.targets.filter((candidate) => !candidate.destroyed)
+          .sort((a, b) => Math.abs(a.sprite.x - this.player.x) - Math.abs(b.sprite.x - this.player.x))[0];
+        if (target) { targetX = target.sprite.x; targetY = target.sprite.y; markerLabel = target.def.label; }
+      } else {
+        const eliminationGoal = stage.objectives.find((objective) => objective.type === 'eliminate');
+        const eliminatedNonBoss = this.enemies.filter((candidate) => !candidate.isBoss && candidate.isDead).length;
+        const bossObjectiveReady = stage.objectives.some((objective) => objective.type === 'boss')
+          && (!eliminationGoal || eliminatedNonBoss >= eliminationGoal.target);
+        const boss = bossObjectiveReady ? this.enemies.find((candidate) => candidate.isBoss && !candidate.isDead) : undefined;
+        const enemy = boss ?? this.enemies.filter((candidate) => !candidate.isDead)
+          .sort((a, b) => Phaser.Math.Distance.Between(a.x, a.centerY, this.player.x, this.player.y) - Phaser.Math.Distance.Between(b.x, b.centerY, this.player.x, this.player.y))[0];
+        if (enemy) { targetX = enemy.x; targetY = enemy.centerY; markerLabel = enemy.def.name; }
+      }
+    }
+    if (targetX !== null) {
+      const dx = targetX - this.player.x;
+      const dy = targetY - this.player.y;
+      marker = {
+        label: markerLabel,
+        direction: Math.abs(dx) < 24 && Math.abs(dy) < 60 ? 'here' : dx < 0 ? 'left' : 'right',
+        distance: Phaser.Math.Distance.Between(this.player.x, this.player.y, targetX, targetY),
+        completed: this.stageSystem.objectivesReady && Math.abs(dx) < 40,
+      };
+    }
     gameBridge.callbacks?.onHud({
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -533,6 +595,7 @@ export class GameScene extends Phaser.Scene {
       dodgeReady: this.player.dodgeCooldown <= 0,
       objectiveText: obj.progress,
       objectiveProgress: `กำจัดได้ ${this.enemies.filter((e) => e.isDead).length} ตัว`,
+      objectiveMarker: marker,
       timeUsed: this.timeUsed,
       boss: this.bossActive ? { name: this.bossName, hp: this.bossHp, maxHp: this.bossMaxHp, phase: this.bossPhase } : null,
     });
@@ -556,6 +619,8 @@ export class GameScene extends Phaser.Scene {
       score: this.scoreSystem.score,
       stars,
       timeUsed: this.timeUsed,
+      remainingLives: this.lifeSystem.lives,
+      weapon: this.session.weapon,
     }) ?? { newHighScore: false, newStageUnlocked: null };
     this.audio.playTrack('none');
     this.audio.play('victory');
@@ -581,6 +646,7 @@ export class GameScene extends Phaser.Scene {
 
   // Inspection helpers for automated tests (read-only state snapshot)
   getDebugState(): Record<string, unknown> {
+    if (!this.qaToolsEnabled) return {};
     return {
       stage: this.session.stageNumber,
       difficulty: this.session.difficulty,
@@ -606,6 +672,7 @@ export class GameScene extends Phaser.Scene {
 
   // Test helper: clear remaining objectives (used only by automated QA harness)
   qaCompleteObjectives(): void {
+    if (!this.qaToolsEnabled) return;
     for (const t of this.stageSystem.targets) {
       if (!t.destroyed) {
         this.scoreSystem.objective(300, t.def.id);
@@ -620,10 +687,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   qaMovePlayerToExit(): void {
+    if (!this.qaToolsEnabled) return;
     this.player.sprite.setPosition(this.stageSystem.stage.exitX, this.stageSystem.stage.groundY - 2);
   }
 
   qaDamagePlayer(amount: number): void {
+    if (!this.qaToolsEnabled) return;
     this.handlePlayerHit(amount, this.player.x, this.player.y);
   }
 }
